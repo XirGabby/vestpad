@@ -1,0 +1,25 @@
+name = "vestpad/on-chain"
+version = "0.0.0"
+compiler = "v1.1.24"
+plutus = "v3"
+license = "Apache-2.0"
+description = "VestPad on-chain: linear vesting validator (ContractsLibrary wrapper)"
+
+[repository]
+user = "vestpad"
+project = "on-chain"
+platform = "github"
+
+[[dependencies]]
+name = "aiken-lang/stdlib"
+version = "v4.0.0"
+source = "github"
+
+# Pre-existing component (IOG ContractsLibrary, Apache-2.0): reusable vesting
+# predicates. Pinned; see contracts-library submodule @ 9728463.
+[[dependencies]]
+name = "input-output-hk/contracts-library-aiken"
+version = "v0.1.0"
+source = "github"
+
+[config]

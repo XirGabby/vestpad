@@ -1,0 +1,41 @@
+{
+  "name": "vestpad-off-chain",
+  "version": "0.0.0",
+  "description": "VestPad off-chain: vesting launchpad flows over ContractsLibrary MeshJS builders",
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "import": "./dist/node.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "start": "tsx src/cli.ts",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@meshsdk/common": "^1.9.1",
+    "@meshsdk/core": "^1.9.1",
+    "@meshsdk/core-cst": "^1.9.1",
+    "dotenv": "^16.4.0",
+    "@contracts-library/meshjs": "file:../contracts-library/offchain/meshjs/lib"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.0.0",
+    "typescript": "^5.0.0",
+    "vitest": "^2.0.0"
+  }
+}

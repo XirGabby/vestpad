@@ -1,0 +1,10 @@
+{
+  "name": "vestpad",
+  "private": true,
+  "version": "0.0.0",
+  "description": "VestPad — token vesting launchpad on Cardano (Cardano DevX Hackathon)",
+  "workspaces": [
+    "off-chain",
+    "contracts-library/offchain/meshjs/lib"
+  ]
+}

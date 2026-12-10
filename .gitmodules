@@ -1,0 +1,3 @@
+[submodule "contracts-library"]
+	path = contracts-library
+	url = https://github.com/input-output-hk/contracts-library.git

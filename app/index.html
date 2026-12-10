@@ -1,0 +1,618 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VestPad — linear vesting on Cardano</title>
+<meta name="description" content="Lock an allocation. Beneficiaries claim linearly. The locker recovers what is unclaimed after the grace period.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --canvas:#e7ebf1;        /* light cool grey-blue */
+    --surface:#fbfcfe;
+    --surface-2:#eef1f6;
+    --ink:#141a26;
+    --muted:#525d6e;
+    --line:#c3ccd9;
+    --line-strong:#141a26;
+    --accent:#2b2a8f;        /* one deep indigo */
+    --accent-ink:#fbfcfe;
+    --error:#b42318;
+    --ok:#1c6b4a;
+    --radius:4px;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0;background:var(--canvas);color:var(--ink);
+    font-family:"Space Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;
+    font-size:16px;line-height:1.5;
+  }
+  .mono,output,.num{font-family:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
+    font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
+  a{color:var(--accent)}
+  button{font:inherit;cursor:pointer}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+  /* header */
+  header{
+    display:flex;align-items:center;justify-content:space-between;gap:16px;
+    padding:16px 24px;border-bottom:1px solid var(--line-strong);
+  }
+  .wordmark{font-size:22px;font-weight:700;letter-spacing:-.02em}
+  .wordmark span{color:var(--accent)}
+  .net{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+
+  .btn{
+    border:1px solid var(--line-strong);border-radius:var(--radius);
+    background:var(--surface);color:var(--ink);
+    padding:8px 16px;font-weight:600;font-size:14px;line-height:1.25;
+    transition:background .15s ease,color .15s ease;
+  }
+  .btn:hover{background:var(--surface-2)}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+  .btn.primary:hover{background:#232272}
+  .btn.quiet{border-color:var(--line);font-weight:500}
+  .btn.small{padding:4px 12px;font-size:13px}
+  .btn[disabled]{opacity:.45;cursor:not-allowed}
+
+  /* wallet panel */
+  #wallet-panel{
+    display:none;border-bottom:1px solid var(--line-strong);
+    background:var(--surface);padding:16px 24px;
+  }
+  #wallet-panel.open{display:block}
+  #wallet-panel p{margin:0 0 12px;color:var(--muted);max-width:62ch}
+  #wallet-list{display:flex;flex-wrap:wrap;gap:8px}
+
+  /* notice */
+  #notice{
+    display:none;margin:16px 24px 0;padding:12px 16px;
+    border:1px solid var(--line-strong);border-left:4px solid var(--accent);
+    background:var(--surface);font-size:14px;
+  }
+  #notice.show{display:block}
+  #notice.error{border-left-color:var(--error)}
+
+  main{padding:32px 24px 64px;max-width:1280px;margin:0 auto}
+
+  /* hero: one line, left-aligned */
+  .hero{display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px 48px;margin-bottom:32px}
+  h1{
+    margin:0;font-size:clamp(2.5rem,6vw,4.5rem);line-height:.98;
+    letter-spacing:-.03em;font-weight:700;text-wrap:balance;
+  }
+  .hero p{margin:0 0 8px;color:var(--muted);max-width:38ch;font-size:17px}
+
+  .grid{display:grid;grid-template-columns:400px 1fr;gap:32px;align-items:start}
+  @media (max-width:900px){.grid{grid-template-columns:1fr}}
+
+  section.panel{background:var(--surface);border:1px solid var(--line-strong);border-radius:var(--radius)}
+  .panel-head{
+    display:flex;align-items:baseline;justify-content:space-between;gap:12px;
+    padding:16px 20px;border-bottom:1px solid var(--line);
+  }
+  h2{margin:0;font-size:18px;font-weight:600;letter-spacing:-.01em}
+  .tag{
+    font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;
+    border:1px solid var(--line);border-radius:999px;padding:2px 8px;color:var(--muted);
+    white-space:nowrap;
+  }
+  .panel-body{padding:20px}
+
+  /* form */
+  form{display:grid;gap:16px}
+  label{display:grid;gap:6px;font-size:13px;font-weight:600;letter-spacing:.02em}
+  label .hint{font-weight:400;color:var(--muted);font-size:12px}
+  input{
+    font:inherit;font-size:15px;color:var(--ink);background:var(--surface);
+    border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px;width:100%;
+  }
+  input:hover{border-color:var(--muted)}
+  input[aria-invalid="true"]{border-color:var(--error)}
+  .dates{display:grid;grid-template-columns:1fr;gap:16px}
+  @media (min-width:560px){.dates{grid-template-columns:1fr 1fr 1fr}.grid .dates{grid-template-columns:1fr}}
+  #form-errors{display:none;color:var(--error);font-size:14px;margin:0;padding-left:18px}
+  #form-errors.show{display:block}
+  .form-actions{display:flex;flex-wrap:wrap;gap:8px}
+  .form-actions .primary{flex:1}
+
+  /* vesting math preview */
+  #math{margin-top:20px;border-top:1px solid var(--line);padding-top:16px}
+  #math h3{margin:0 0 12px;font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  dl.math{display:grid;grid-template-columns:1fr auto;gap:6px 16px;margin:0;font-size:14px}
+  dl.math dt{color:var(--muted)}
+  dl.math dd{margin:0;text-align:right}
+  table.milestones{width:100%;border-collapse:collapse;margin-top:16px;font-size:13px}
+  table.milestones th,table.milestones td{padding:6px 0;border-top:1px solid var(--line);text-align:right}
+  table.milestones th:first-child,table.milestones td:first-child{text-align:left}
+  table.milestones th{color:var(--muted);font-weight:500}
+
+  /* schedules */
+  .schedule{padding:20px;border-bottom:1px solid var(--line)}
+  .schedule:last-child{border-bottom:0}
+  .sched-top{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 12px}
+  .sched-name{font-weight:600;font-size:16px}
+  .sched-addr{color:var(--muted);font-size:12px;word-break:break-all}
+  .status{margin-left:auto;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+  .status.vesting{color:var(--accent)}
+  .status.upcoming{color:var(--muted)}
+  .status.complete{color:var(--ok)}
+  .status.recoverable{color:var(--error)}
+  .bar{height:8px;border:1px solid var(--line-strong);border-radius:2px;margin:16px 0 8px;background:var(--surface-2);overflow:hidden}
+  .bar i{display:block;height:100%;width:0;background:var(--accent)}
+  .bar-dates{display:flex;justify-content:space-between;gap:12px;font-size:12px;color:var(--muted)}
+  .figures{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:16px 0}
+  @media (max-width:640px){.figures{grid-template-columns:1fr 1fr}}
+  .fig .k{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  .fig .v{font-size:17px;font-weight:600}
+  .fig .v small{font-size:12px;color:var(--muted);font-weight:400}
+  .sched-actions{display:flex;gap:8px;flex-wrap:wrap}
+  .sched-note{font-size:13px;color:var(--muted);margin:12px 0 0}
+
+  footer{
+    border-top:1px solid var(--line-strong);padding:16px 24px;
+    display:flex;flex-wrap:wrap;gap:8px 32px;justify-content:space-between;
+    font-size:13px;color:var(--muted);
+  }
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wordmark">Vest<span>Pad</span></div>
+  <div style="display:flex;align-items:center;gap:16px">
+    <span class="net" id="net-label">Cardano</span>
+    <button class="btn" id="connect-btn" type="button" aria-expanded="false" aria-controls="wallet-panel">Connect wallet</button>
+  </div>
+</header>
+
+<div id="wallet-panel" role="region" aria-label="Wallet connection">
+  <p id="wallet-msg">Looking for a CIP-30 wallet…</p>
+  <div id="wallet-list"></div>
+</div>
+
+<div id="notice" role="status" aria-live="polite"></div>
+
+<main>
+  <div class="hero">
+    <h1>Lock. Vest. Claim.</h1>
+    <p>Linear vesting on Cardano. Unclaimed funds return to the locker after the grace period.</p>
+  </div>
+
+  <div class="grid">
+
+    <!-- lock form -->
+    <section class="panel" aria-labelledby="lock-h">
+      <div class="panel-head">
+        <h2 id="lock-h">New lock</h2>
+        <span class="tag">Preview</span>
+      </div>
+      <div class="panel-body">
+        <form id="lock-form" novalidate>
+          <label>Beneficiary address
+            <input id="f-beneficiary" name="beneficiary" type="text" spellcheck="false"
+                   autocomplete="off" placeholder="addr_test1…" aria-describedby="beneficiary-hint">
+            <span class="hint" id="beneficiary-hint">Who can claim. addr1… or addr_test1…</span>
+          </label>
+          <label>Amount (ADA)
+            <input id="f-amount" name="amount" type="number" min="1" step="any" inputmode="decimal" value="10000">
+          </label>
+          <div class="dates">
+            <label>Vesting starts
+              <input id="f-start" name="start" type="datetime-local">
+            </label>
+            <label>Vesting ends
+              <input id="f-end" name="end" type="datetime-local">
+            </label>
+            <label>Recovery date
+              <input id="f-recovery" name="recovery" type="datetime-local">
+              <span class="hint">After this, the locker recovers what is unclaimed.</span>
+            </label>
+          </div>
+          <ul id="form-errors"></ul>
+          <div class="form-actions">
+            <button class="btn primary" type="submit">Lock allocation</button>
+            <button class="btn quiet" type="button" id="preview-btn">Preview in list</button>
+          </div>
+        </form>
+
+        <div id="math" aria-live="off">
+          <h3>Vesting math</h3>
+          <dl class="math" id="math-rows"></dl>
+          <table class="milestones" id="milestones" aria-label="Vesting milestones"></table>
+        </div>
+      </div>
+    </section>
+
+    <!-- schedules -->
+    <section class="panel" aria-labelledby="sched-h">
+      <div class="panel-head">
+        <h2 id="sched-h">Schedules</h2>
+        <span class="tag">Demo data — not on-chain</span>
+      </div>
+      <div id="schedule-list"></div>
+    </section>
+
+  </div>
+</main>
+
+<footer>
+  <span>VestPad — Cardano DevX hackathon build.</span>
+  <span>Demo schedules are illustrative. Nothing on this page is on-chain.</span>
+</footer>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const DAY = 86400000;
+
+/* ---------- formatting ---------- */
+const fmtADA = (n, dp = 6) =>
+  n.toLocaleString("en-US", {minimumFractionDigits: dp, maximumFractionDigits: dp});
+const fmtDate = t =>
+  new Date(t).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric"});
+const fmtDateTime = t =>
+  new Date(t).toLocaleString("en-GB", {day: "numeric", month: "short", year: "numeric",
+                                        hour: "2-digit", minute: "2-digit"});
+const truncAddr = a => a.length > 24 ? a.slice(0, 14) + "…" + a.slice(-6) : a;
+
+/* ---------- notice ---------- */
+let noticeTimer;
+function notice(msg, isError = false) {
+  const el = $("notice");
+  el.textContent = msg;
+  el.className = "show" + (isError ? " error" : "");
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => { el.className = ""; }, 9000);
+  el.scrollIntoView({block: "nearest", behavior: "smooth"});
+}
+
+/* ---------- vesting math (single source of truth) ---------- */
+function vestedAt(s, now) {
+  if (now <= s.start) return 0;
+  if (now >= s.end) return s.amount;
+  return s.amount * (now - s.start) / (s.end - s.start);
+}
+function statusOf(s, now) {
+  if (now < s.start) return ["upcoming", "Upcoming"];
+  if (now < s.end) return ["vesting", "Vesting"];
+  if (now < s.recovery) return ["complete", "Fully vested"];
+  return ["recoverable", "Recoverable"];
+}
+
+/* ---------- demo schedules (seeded relative to now, clearly labelled) ---------- */
+const now0 = Date.now();
+const schedules = [
+  {id: "demo-1", name: "Team allocation", demo: true,
+   beneficiary: "addr_test1qdemo_team_allocation_0001",
+   amount: 120000, claimed: 20000,
+   start: now0 - 30 * DAY, end: now0 + 60 * DAY, recovery: now0 + 90 * DAY},
+  {id: "demo-2", name: "Advisor", demo: true,
+   beneficiary: "addr_test1qdemo_advisor_0002",
+   amount: 25000, claimed: 0,
+   start: now0 + 7 * DAY, end: now0 + 97 * DAY, recovery: now0 + 127 * DAY},
+  {id: "demo-3", name: "Community grant", demo: true,
+   beneficiary: "addr_test1qdemo_community_grant_0003",
+   amount: 50000, claimed: 31250,
+   start: now0 - 90 * DAY, end: now0 - 10 * DAY, recovery: now0 + 20 * DAY},
+  {id: "demo-4", name: "Unclaimed allocation", demo: true,
+   beneficiary: "addr_test1qdemo_unclaimed_0004",
+   amount: 8000, claimed: 1000,
+   start: now0 - 120 * DAY, end: now0 - 60 * DAY, recovery: now0 - 30 * DAY},
+];
+
+function renderSchedules() {
+  const list = $("schedule-list");
+  list.innerHTML = "";
+  for (const s of schedules) {
+    const el = document.createElement("article");
+    el.className = "schedule";
+    el.id = "sched-" + s.id;
+    el.innerHTML = `
+      <div class="sched-top">
+        <span class="sched-name"></span>
+        <span class="tag">Demo</span>
+        <span class="sched-addr mono" title=""></span>
+        <span class="status"></span>
+      </div>
+      <div class="bar" role="progressbar" aria-label="Vested progress"
+           aria-valuemin="0" aria-valuemax="100"><i></i></div>
+      <div class="bar-dates mono">
+        <span class="d-start"></span><span class="d-end"></span><span class="d-recovery"></span>
+      </div>
+      <div class="figures">
+        <div class="fig"><div class="k">Locked</div><div class="v num f-locked"></div></div>
+        <div class="fig"><div class="k">Vested</div><div class="v num f-vested"></div></div>
+        <div class="fig"><div class="k">Claimed</div><div class="v num f-claimed"></div></div>
+        <div class="fig"><div class="k">Claimable now</div><div class="v num f-claimable"></div></div>
+      </div>
+      <div class="sched-actions">
+        <button class="btn small primary" type="button" data-act="claim">Claim</button>
+        <button class="btn small quiet" type="button" data-act="cancel">Cancel / recover</button>
+      </div>
+      <p class="sched-note"></p>`;
+    el.querySelector(".sched-name").textContent = s.name;
+    const addr = el.querySelector(".sched-addr");
+    addr.textContent = truncAddr(s.beneficiary);
+    addr.title = s.beneficiary + " (demo address)";
+    el.querySelector(".d-start").textContent = fmtDate(s.start);
+    el.querySelector(".d-end").textContent = "ends " + fmtDate(s.end);
+    el.querySelector(".d-recovery").textContent = "recovery " + fmtDate(s.recovery);
+    el.querySelector('[data-act="claim"]').addEventListener("click", () => onClaim(s));
+    el.querySelector('[data-act="cancel"]').addEventListener("click", () => onCancel(s));
+    list.appendChild(el);
+  }
+  tick();
+}
+
+function tick() {
+  const now = Date.now();
+  for (const s of schedules) {
+    const el = $("sched-" + s.id);
+    if (!el) continue;
+    const vested = vestedAt(s, now);
+    const claimable = Math.max(0, vested - s.claimed);
+    const pct = s.amount > 0 ? (vested / s.amount) * 100 : 0;
+    const [cls, label] = statusOf(s, now);
+    const st = el.querySelector(".status");
+    st.className = "status " + cls;
+    st.textContent = label + " · " + pct.toFixed(1) + "%";
+    const bar = el.querySelector(".bar");
+    bar.querySelector("i").style.width = pct.toFixed(2) + "%";
+    bar.setAttribute("aria-valuenow", pct.toFixed(1));
+    el.querySelector(".f-locked").innerHTML = fmtADA(s.amount, 2) + " <small>ADA</small>";
+    el.querySelector(".f-vested").innerHTML = fmtADA(vested) + " <small>ADA</small>";
+    el.querySelector(".f-claimed").innerHTML = fmtADA(s.claimed, 2) + " <small>ADA</small>";
+    el.querySelector(".f-claimable").innerHTML = fmtADA(claimable) + " <small>ADA</small>";
+    el.querySelector(".sched-note").textContent =
+      now < s.start ? "Starts " + fmtDateTime(s.start) + "." :
+      now < s.end ? "Vesting linearly until " + fmtDateTime(s.end) + "." :
+      now < s.recovery ? "Fully vested. Locker can recover unclaimed funds from " + fmtDateTime(s.recovery) + "." :
+      "Grace period over. The locker can recover the unclaimed " + fmtADA(s.amount - s.claimed, 2) + " ADA.";
+  }
+}
+setInterval(tick, 1000);
+
+/* ---------- wallet (CIP-30) ---------- */
+let connected = null; // {name, api, networkId}
+
+function detectWallets() {
+  const c = window.cardano;
+  if (!c || typeof c !== "object") return [];
+  return Object.keys(c)
+    .filter(k => c[k] && typeof c[k] === "object" && typeof c[k].enable === "function")
+    .map(k => ({key: k, name: c[k].name || k, wallet: c[k]}));
+}
+
+function renderWalletPanel() {
+  const wallets = detectWallets();
+  const list = $("wallet-list");
+  list.innerHTML = "";
+  if (connected) {
+    $("wallet-msg").textContent =
+      "Connected: " + connected.name + " (" +
+      (connected.networkId === 1 ? "mainnet" : connected.networkId === 0 ? "testnet" : "network " + connected.networkId) +
+      "). Transaction building is not wired up in this build yet — nothing will be sent.";
+    const b = document.createElement("button");
+    b.className = "btn small quiet"; b.type = "button"; b.textContent = "Disconnect";
+    b.addEventListener("click", () => {
+      connected = null;
+      $("connect-btn").textContent = "Connect wallet";
+      $("net-label").textContent = "Cardano";
+      renderWalletPanel();
+      notice("Wallet disconnected.");
+    });
+    list.appendChild(b);
+    return;
+  }
+  if (!wallets.length) {
+    $("wallet-msg").textContent =
+      "No Cardano wallet found in this browser. Install a CIP-30 wallet extension, then reload this page. " +
+      "You can still use the vesting preview and demo schedules without one.";
+    return;
+  }
+  $("wallet-msg").textContent = "Choose a wallet to connect:";
+  for (const w of wallets) {
+    const b = document.createElement("button");
+    b.className = "btn small"; b.type = "button"; b.textContent = w.name;
+    b.addEventListener("click", () => connectWallet(w));
+    list.appendChild(b);
+  }
+}
+
+async function connectWallet(w) {
+  try {
+    const api = await w.wallet.enable();
+    let networkId = null;
+    try { networkId = await api.getNetworkId(); } catch (_) { /* optional */ }
+    connected = {name: w.name, api, networkId};
+    $("connect-btn").textContent = w.name + " connected";
+    $("net-label").textContent =
+      networkId === 1 ? "Cardano mainnet" : networkId === 0 ? "Cardano testnet" : "Cardano";
+    renderWalletPanel();
+    notice("Connected to " + w.name + ".");
+  } catch (e) {
+    notice("Could not connect to " + w.name + ": " + (e && e.message ? e.message : "request declined."), true);
+  }
+}
+
+$("connect-btn").addEventListener("click", () => {
+  const panel = $("wallet-panel");
+  const open = panel.classList.toggle("open");
+  $("connect-btn").setAttribute("aria-expanded", String(open));
+  if (open) renderWalletPanel();
+});
+
+function requireWallet(action) {
+  if (connected) {
+    notice(action + ": wallet connected (" + connected.name + "), but transaction building " +
+           "is not wired up in this build yet. Nothing was sent.");
+    return false;
+  }
+  const panel = $("wallet-panel");
+  panel.classList.add("open");
+  $("connect-btn").setAttribute("aria-expanded", "true");
+  renderWalletPanel();
+  notice(action + " needs a connected wallet. Connect a CIP-30 wallet first — nothing was sent.", true);
+  return false;
+}
+
+/* ---------- claim / cancel ---------- */
+function onClaim(s) {
+  const now = Date.now();
+  const claimable = Math.max(0, vestedAt(s, now) - s.claimed);
+  if (claimable <= 0) {
+    notice("Nothing claimable yet on “" + s.name + "”" +
+           (now < s.start ? " — vesting starts " + fmtDateTime(s.start) + "." : "."), true);
+    return;
+  }
+  requireWallet("Claiming " + fmtADA(claimable) + " ADA from “" + s.name + "”");
+}
+function onCancel(s) {
+  const now = Date.now();
+  if (now < s.recovery) {
+    notice("Cancel unlocks " + fmtDateTime(s.recovery) + ". Until then the beneficiary can still claim; " +
+           "after that date the locker recovers what is unclaimed.", true);
+    return;
+  }
+  requireWallet("Recovering " + fmtADA(s.amount - s.claimed, 2) + " ADA from “" + s.name + "”");
+}
+
+/* ---------- lock form ---------- */
+const fields = {beneficiary: $("f-beneficiary"), amount: $("f-amount"),
+                start: $("f-start"), end: $("f-end"), recovery: $("f-recovery")};
+
+function toLocalInput(t) {
+  const d = new Date(t), p = n => String(n).padStart(2, "0");
+  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) +
+         "T" + p(d.getHours()) + ":" + p(d.getMinutes());
+}
+fields.start.value = toLocalInput(now0);
+fields.end.value = toLocalInput(now0 + 90 * DAY);
+fields.recovery.value = toLocalInput(now0 + 120 * DAY);
+
+function readForm() {
+  return {
+    beneficiary: fields.beneficiary.value.trim(),
+    amount: parseFloat(fields.amount.value),
+    start: fields.start.value ? new Date(fields.start.value).getTime() : NaN,
+    end: fields.end.value ? new Date(fields.end.value).getTime() : NaN,
+    recovery: fields.recovery.value ? new Date(fields.recovery.value).getTime() : NaN,
+  };
+}
+
+function validate(f) {
+  const errors = [];
+  const bad = new Set();
+  if (!/^addr(_test)?1[0-9a-z]{20,}$/.test(f.beneficiary)) {
+    errors.push("Beneficiary must be a Cardano address (addr1… or addr_test1…).");
+    bad.add("beneficiary");
+  }
+  if (!isFinite(f.amount) || f.amount < 1) {
+    errors.push("Amount must be at least 1 ADA.");
+    bad.add("amount");
+  }
+  if (!isFinite(f.start)) { errors.push("Set a vesting start date."); bad.add("start"); }
+  if (!isFinite(f.end)) { errors.push("Set a vesting end date."); bad.add("end"); }
+  if (!isFinite(f.recovery)) { errors.push("Set a recovery date."); bad.add("recovery"); }
+  if (isFinite(f.start) && isFinite(f.end) && f.end <= f.start) {
+    errors.push("Vesting must end after it starts.");
+    bad.add("end");
+  }
+  if (isFinite(f.end) && isFinite(f.recovery) && f.recovery < f.end) {
+    errors.push("Recovery date must be on or after the vesting end (the grace period).");
+    bad.add("recovery");
+  }
+  return {errors, bad};
+}
+
+function showErrors(errors, bad) {
+  const ul = $("form-errors");
+  ul.innerHTML = "";
+  for (const e of errors) {
+    const li = document.createElement("li");
+    li.textContent = e;
+    ul.appendChild(li);
+  }
+  ul.className = errors.length ? "show" : "";
+  for (const [k, el] of Object.entries(fields))
+    el.setAttribute("aria-invalid", bad.has(k) ? "true" : "false");
+}
+
+function renderMath() {
+  const f = readForm();
+  const {errors} = validate(f);
+  const rows = $("math-rows"), table = $("milestones");
+  const datesOk = isFinite(f.start) && isFinite(f.end) && f.end > f.start &&
+                  isFinite(f.recovery) && f.recovery >= f.end;
+  const amountOk = isFinite(f.amount) && f.amount >= 1;
+  if (!datesOk || !amountOk) {
+    rows.innerHTML = "<dt>Enter a valid amount and schedule</dt><dd class='num'>—</dd>";
+    table.innerHTML = "";
+    return;
+  }
+  const durationDays = (f.end - f.start) / DAY;
+  const graceDays = (f.recovery - f.end) / DAY;
+  const perDay = f.amount / durationDays;
+  const vestedNow = vestedAt({amount: f.amount, start: f.start, end: f.end}, Date.now());
+  const row = (k, v) => "<dt>" + k + "</dt><dd class='num'>" + v + "</dd>";
+  rows.innerHTML =
+    row("Duration", durationDays.toFixed(durationDays % 1 ? 1 : 0) + " days") +
+    row("Rate", fmtADA(perDay, 4) + " ADA / day") +
+    row("Rate", fmtADA(f.amount / ((f.end - f.start) / 1000), 6) + " ADA / sec") +
+    row("Vested right now", fmtADA(vestedNow) + " ADA") +
+    row("Grace period", graceDays.toFixed(graceDays % 1 ? 1 : 0) + " days") +
+    row("Locker recovers from", fmtDate(f.recovery));
+  let html = "<tr><th>Vested</th><th>Date</th><th>Amount (ADA)</th></tr>";
+  for (const pct of [0, 25, 50, 75, 100]) {
+    const t = f.start + (f.end - f.start) * pct / 100;
+    html += "<tr><td class='num'>" + pct + "%</td><td class='num'>" + fmtDate(t) +
+            "</td><td class='num'>" + fmtADA(f.amount * pct / 100, 2) + "</td></tr>";
+  }
+  table.innerHTML = html;
+  return errors;
+}
+
+for (const el of Object.values(fields))
+  el.addEventListener("input", () => { renderMath(); });
+
+$("lock-form").addEventListener("submit", e => {
+  e.preventDefault();
+  const f = readForm();
+  const {errors, bad} = validate(f);
+  showErrors(errors, bad);
+  if (errors.length) {
+    notice("Fix the schedule first: " + errors[0], true);
+    return;
+  }
+  requireWallet("Locking " + fmtADA(f.amount, 2) + " ADA for " + truncAddr(f.beneficiary));
+});
+
+$("preview-btn").addEventListener("click", () => {
+  const f = readForm();
+  const {errors, bad} = validate(f);
+  showErrors(errors, bad);
+  if (errors.length) {
+    notice("Fix the schedule first: " + errors[0], true);
+    return;
+  }
+  schedules.unshift({
+    id: "preview-" + Date.now(), name: "Your preview", demo: true,
+    beneficiary: f.beneficiary, amount: f.amount, claimed: 0,
+    start: f.start, end: f.end, recovery: f.recovery,
+  });
+  renderSchedules();
+  notice("Preview added to the list. It is demo data only — nothing was locked on-chain.");
+  $("sched-h").scrollIntoView({block: "nearest", behavior: "smooth"});
+});
+
+/* ---------- init ---------- */
+renderSchedules();
+renderMath();
+</script>
+</body>
+</html>
